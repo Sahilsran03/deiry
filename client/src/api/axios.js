@@ -1,14 +1,19 @@
-import axios from 'axios';
+// client/src/api/axios.js
+import axios from "axios";
 
-
-
-// Replace with your actual IP address and backend port
 const API = axios.create({
-  baseURL: 'http://172.20.10.4:8080/api', // ✅ ← NOT localhost!
-  withCredentials: true,
+  baseURL: "http://localhost:8080/api",
+  withCredentials: true, // required to send/receive cookies (refresh token)
 });
 
+// Attach access token from localStorage if present
+API.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem("token");
+    if (token) config.headers.Authorization = `Bearer ${token}`;
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
 
 export default API;
-
-

@@ -1,119 +1,130 @@
-import User from '../models/User.js';
-import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
+// server/controllers/authController.js
+import User from "../models/User.js";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
 
-// Generate access + refresh tokens
-const generateTokens = (user) => {
-  const accessToken = jwt.sign(
-    { id: user._id },
-    process.env.JWT_SECRET,
-    { expiresIn: '15m' }
-  );
-
-  const refreshToken = jwt.sign(
-    { id: user._id },
-    process.env.JWT_REFRESH_SECRET,
-    { expiresIn: '7d' }
-  );
-
+/** Generate access & refresh tokens */
+const generateTokens = (userId) => {
+  const accessToken = jwt.sign({ id: userId }, process.env.JWT_SECRET, { expiresIn: "15m" });
+  const refreshToken = jwt.sign({ id: userId }, process.env.JWT_REFRESH_SECRET, { expiresIn: "7d" });
   return { accessToken, refreshToken };
 };
 
-// 🆕 REGISTER
+/** Cookie options helper - set secure only in production */
+const getRefreshCookieOptions = () => {
+  const isProd = process.env.NODE_ENV === "production";
+  return {
+    httpOnly: true,
+    secure: isProd, // false in development (localhost)
+    sameSite: isProd ? "None" : "Strict",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+    path: "/",
+  };
+};
+
+/** REGISTER */
 export const register = async (req, res) => {
   try {
     const { name, phone, password } = req.body;
-
-    // Validate input
     if (!name || !phone || !password) {
       return res.status(400).json({ error: "Name, phone, and password are required" });
     }
-
-    // Check if phone already exists
     const existingUser = await User.findOne({ phone });
-    if (existingUser) {
-      return res.status(400).json({ error: "Phone number already registered" });
-    }
+    if (existingUser) return res.status(400).json({ error: "Phone already registered" });
 
-    // Hash password
-    const hash = await bcrypt.hash(password, 10);
+    const hashed = await bcrypt.hash(password, 10);
+    const newUser = await User.create({ name, phone, password: hashed });
 
-    // Create user in DB
-    const newUser = await User.create({
-      name,
-      phone,
-      password: hash
-    });
-
-    res.status(201).json({
+    return res.status(201).json({
       message: "Registered successfully",
-      user: { id: newUser._id, name: newUser.name, phone: newUser.phone }
+      user: { id: newUser._id, name: newUser.name, phone: newUser.phone },
     });
-
   } catch (err) {
     console.error("Register error:", err);
-    res.status(500).json({ error: "Server error during registration" });
+    return res.status(500).json({ error: "Server error during registration" });
   }
 };
 
-// 🔑 LOGIN
+/** LOGIN */
 export const login = async (req, res) => {
   try {
     const { phone, password } = req.body;
-
-    if (!phone || !password) {
-      return res.status(400).json({ error: "Phone and password are required" });
-    }
+    if (!phone || !password) return res.status(400).json({ error: "Phone and password required" });
 
     const user = await User.findOne({ phone });
     if (!user) return res.status(404).json({ error: "User not found" });
 
     const match = await bcrypt.compare(password, user.password);
-    if (!match) return res.status(401).json({ error: "Invalid credentials" });
+    if (!match) return res.status(401).json({ error: "Invalid password" });
 
-    const tokens = generateTokens(user);
+    const tokens = generateTokens(user._id);
+
+    // Save refresh token in DB
     user.refreshToken = tokens.refreshToken;
     await user.save();
 
-    res.cookie('refreshToken', tokens.refreshToken, {
-      httpOnly: true,
-      secure: false, // set true if using HTTPS
-      sameSite: 'Strict'
-    });
+    // Set httpOnly refresh cookie (development-friendly)
+    res.cookie("refreshToken", tokens.refreshToken, getRefreshCookieOptions());
 
-    res.json({
+    // Frontend should store accessToken (localStorage) and user object
+    return res.json({
       message: "Login successful",
       accessToken: tokens.accessToken,
-      user: { id: user._id, name: user.name, phone: user.phone }
+      user: { id: user._id, name: user.name, phone: user.phone },
     });
-
   } catch (err) {
     console.error("Login error:", err);
-    res.status(500).json({ error: "Server error during login" });
+    return res.status(500).json({ error: "Server error during login" });
   }
 };
 
-// 🔄 REFRESH TOKEN
+/** REFRESH ACCESS TOKEN */
 export const refreshAccessToken = async (req, res) => {
-  const token = req.cookies.refreshToken;
-  if (!token) return res.status(401).json({ error: 'Missing refresh token' });
-
   try {
-    const decoded = jwt.verify(token, process.env.JWT_REFRESH_SECRET);
-    const user = await User.findById(decoded.id);
-    if (!user || user.refreshToken !== token) {
-      return res.status(403).json({ error: 'Invalid refresh token' });
+    const token = req.cookies?.refreshToken;
+    if (!token) return res.status(401).json({ error: "Missing refresh token" });
+
+    let decoded;
+    try {
+      decoded = jwt.verify(token, process.env.JWT_REFRESH_SECRET);
+    } catch {
+      return res.status(403).json({ error: "Invalid refresh token" });
     }
 
-    const newAccessToken = jwt.sign(
-      { id: user._id },
-      process.env.JWT_SECRET,
-      { expiresIn: '15m' }
-    );
+    const user = await User.findById(decoded.id);
+    if (!user || user.refreshToken !== token) {
+      return res.status(403).json({ error: "Invalid refresh token" });
+    }
 
-    res.json({ accessToken: newAccessToken });
+    const newAccess = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: "15m" });
+    return res.json({ accessToken: newAccess });
+  } catch (err) {
+    console.error("Refresh error:", err);
+    return res.status(500).json({ error: "Failed to refresh access token" });
+  }
+};
 
-  } catch {
-    res.status(403).json({ error: 'Invalid refresh token' });
+/** LOGOUT */
+export const logout = async (req, res) => {
+  try {
+    const token = req.cookies?.refreshToken;
+    if (token) {
+      try {
+        const decoded = jwt.verify(token, process.env.JWT_REFRESH_SECRET);
+        await User.findByIdAndUpdate(decoded.id, { refreshToken: null });
+      } catch {}
+    }
+
+    // Clear cookie (match sameSite/secure used when setting it)
+    res.clearCookie("refreshToken", {
+      path: "/",
+      sameSite: process.env.NODE_ENV === "production" ? "None" : "Strict",
+      secure: process.env.NODE_ENV === "production",
+    });
+
+    return res.json({ message: "Logged out successfully" });
+  } catch (err) {
+    console.error("Logout error:", err);
+    return res.status(500).json({ error: "Server error during logout" });
   }
 };

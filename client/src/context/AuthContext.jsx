@@ -1,36 +1,44 @@
 // client/src/context/AuthContext.jsx
-
-import { createContext, useState, useContext } from 'react';
+import React, { createContext, useContext, useEffect, useState } from "react";
 
 const AuthContext = createContext();
 
-export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('user')) || null;
-    } catch (err) {
-      return null;
-    }
-  });
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
 
-  // Login function: saves user to state + localStorage
-  const login = (userData) => {
-    localStorage.setItem('user', JSON.stringify(userData));
-    setUser(userData);
+  useEffect(() => {
+    // load stored user
+    const raw = localStorage.getItem("user");
+    const token = localStorage.getItem("token");
+    if (raw && token) {
+      try {
+        setUser(JSON.parse(raw));
+      } catch {
+        setUser(null);
+      }
+    } else {
+      setUser(null);
+    }
+  }, []);
+
+  const login = ({ user: userObj, token }) => {
+    // userObj should be JSON-serializable
+    localStorage.setItem("user", JSON.stringify(userObj));
+    localStorage.setItem("token", token);
+    setUser(userObj);
   };
 
-  // Logout function: clears state and localStorage
   const logout = () => {
-    localStorage.removeItem('user');
+    localStorage.removeItem("user");
+    localStorage.removeItem("token");
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout }}>
+    <AuthContext.Provider value={{ user, setUser, login, logout }}>
       {children}
     </AuthContext.Provider>
   );
-};
+}
 
-// Custom hook to access auth context
 export const useAuth = () => useContext(AuthContext);

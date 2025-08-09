@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 
 const orderSchema = new mongoose.Schema(
   {
-    userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true }, // require userId (no guest)
     userName: { type: String, required: true },
     userPhone: { type: String, required: true },
 
@@ -11,6 +11,10 @@ const orderSchema = new mongoose.Schema(
       address: { type: String, required: true },
       city: { type: String, required: true },
       pincode: { type: String, required: true },
+      coordinates: {
+        lat: { type: Number },
+        lng: { type: Number },
+      },
     },
 
     payment: {
@@ -32,6 +36,7 @@ const orderSchema = new mongoose.Schema(
     deliveryOTP: { type: String },
     otpVerified: { type: Boolean, default: false },
     orderStatus: { type: String, default: "pending" },
+    isGuest: { type: Boolean, default: false }, // not used now, kept for compatibility
   },
   { timestamps: true }
 );

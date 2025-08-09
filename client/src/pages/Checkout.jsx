@@ -130,52 +130,38 @@ export default function Checkout() {
     }
 
     const orderPayload = {
-      userId: user._id,
-      userName: user.name || user.fullName || "Customer",
+      userName: user.name || user.fullName || user.username || "Customer",
       userPhone: user.phone || user.phoneNumber || "",
-
       location: {
         address,
         city,
         pincode,
-        coordinates: coords, // may be null if user typed
+        coordinates: coords,
       },
-
       payment: {
         method: paymentMethod,
-        status: paymentMethod === "COD" ? "Pending" : "Paid",
       },
-
       items: cart.map((i) => ({
-        productId: i._id,
+        productId: i._id || i.id,
         name: i.name,
         qty: i.qty,
         price: i.price,
       })),
-
       totalAmount: total,
       deliveryVerification: verified ? "manual" : "none",
     };
 
     try {
       setLoading(true);
-      const res = await API.post("/orders", orderPayload); // backend route
+      const res = await API.post("/orders", payload);
       clearCart();
-
-      const { orderId, invoicePath, otp } = res.data || {};
-      setMessage(`✅ Order placed. Delivery OTP: ${otp}`);
-
-      // open invoice if backend returned path
-      if (invoicePath) {
-        // invoicePath expected like '/invoices/<orderId>.pdf'
-        window.open(invoicePath, "_blank");
-      }
-
-      // redirect to orders page or order detail
-      setTimeout(() => navigate("/orders"), 1200);
+      setMessage(`Order placed. OTP: ${res.data.otp}`);
+      setTimeout(() => navigate("/orders"), 1000);
     } catch (err) {
       console.error("Place order error:", err);
-      setMessage(err.response?.data?.error || "Failed to place order. Try again.");
+      setMessage(
+        err.response?.data?.error || err.response?.data?.message || "Failed to place order"
+      );
     } finally {
       setLoading(false);
     }

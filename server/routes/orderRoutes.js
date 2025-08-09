@@ -1,18 +1,17 @@
 // server/routes/orderRoutes.js
 import express from "express";
-import { createOrder } from "../controllers/orderController.js"; 
+import { createOrder } from "../controllers/orderController.js";
 import { verifyToken } from "../middlewares/authMiddleware.js";
+
 const router = express.Router();
 
-// Create order (Guest or logged-in user)
-router.post("/", createOrder);
+// Create order - require login (guest disabled)
+router.post("/", verifyToken, createOrder);
 
-// Admin: Get all orders
-// router.get("/", verifyToken.required, getOrders);
+// Get logged-in user's orders
+// router.get("/", verifyToken, getUserOrders);
 
-// // Client: Get own orders
-// router.get("/my", verifyToken.required, getUserOrders);
+// Admin: list all orders (you must add admin check where appropriate)
+// router.get("/all", verifyToken, getAllOrders);
 
-// // Verify OTP on delivery
-// router.post("/verify-otp", verifyOtp);
 export default router;

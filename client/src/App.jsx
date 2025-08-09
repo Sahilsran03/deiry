@@ -5,6 +5,7 @@ import Home from './pages/home';
 import Cart from './pages/Cart';
 import Checkout from './pages/Checkout';
 import Orders from './pages/Orders';
+
 import 'bootstrap/dist/css/bootstrap.min.css';
 
 import { AuthProvider } from './context/AuthContext';
@@ -28,3 +29,9 @@ function App() {
 }
 
 export default App;
+
+
+
+
+<Route path="/admin/products" element={<ProductManager />} />
+          
